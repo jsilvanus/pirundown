@@ -1,0 +1,465 @@
+openapi: 3.1.0
+info:
+  title: PiRundown API
+  version: 1.0.0
+  description: Rundown Management and Cue Control API for broadcast automation
+  contact:
+    name: Pi Ecosystem
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:3400
+    description: Default local server
+  - url: http://{host}:3400
+    variables:
+      host:
+        default: localhost
+        description: Rundown service hostname
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      operationId: getHealthCheck
+      tags:
+        - System
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  service:
+                    type: string
+                    example: pirundown
+
+  /api/v1/status:
+    get:
+      summary: Get rundown engine status
+      operationId: getRundownStatus
+      tags:
+        - Status
+      description: Returns current rundown status including loaded file, current cue, and engine state
+      responses:
+        '200':
+          description: Current rundown status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service:
+                    type: string
+                    example: pirundown
+                  status:
+                    type: string
+                    enum: [ok]
+                  rundown:
+                    type: object
+                    properties:
+                      loaded:
+                        type: boolean
+                      filename:
+                        type: string
+                        nullable: true
+                      currentCueIndex:
+                        type: integer
+                        nullable: true
+                      cueCount:
+                        type: integer
+                      variables:
+                        type: object
+                        additionalProperties: true
+
+  /api/v1/events:
+    get:
+      summary: Server-Sent Events stream for rundown events
+      operationId: getEventsStream
+      tags:
+        - Events
+      description: Connect to receive real-time rundown events including cue changes, variable updates, and action execution
+      responses:
+        '200':
+          description: Event stream established
+          headers:
+            Content-Type:
+              schema:
+                type: string
+                example: text/event-stream
+            Cache-Control:
+              schema:
+                type: string
+                example: no-cache
+          content:
+            text/event-stream:
+              schema:
+                type: object
+
+  /api/v1/rundown:
+    get:
+      summary: Get current rundown
+      operationId: getRundown
+      tags:
+        - Rundown
+      responses:
+        '200':
+          description: Current rundown data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  filename:
+                    type: string
+                  cues:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Cue'
+
+    post:
+      summary: Load a rundown file
+      operationId: loadRundown
+      tags:
+        - Rundown
+      description: Load a rundown from YAML file or parse YAML content
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filepath:
+                  type: string
+                  description: Path to YAML rundown file
+                  example: /path/to/rundown.yaml
+              required:
+                - filepath
+      responses:
+        '200':
+          description: Rundown loaded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  filename:
+                    type: string
+                  cueCount:
+                    type: integer
+        '400':
+          description: Invalid rundown format
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+        '404':
+          description: File not found
+
+  /api/v1/rundown/unload:
+    post:
+      summary: Unload current rundown
+      operationId: unloadRundown
+      tags:
+        - Rundown
+      responses:
+        '200':
+          description: Rundown unloaded
+
+  /api/v1/cue/current:
+    get:
+      summary: Get current cue
+      operationId: getCurrentCue
+      tags:
+        - Cues
+      responses:
+        '200':
+          description: Current cue information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cue'
+        '404':
+          description: No cue loaded
+
+  /api/v1/cue/next:
+    post:
+      summary: Move to next cue
+      operationId: nextCue
+      tags:
+        - Cues
+      description: Advance rundown to the next cue and trigger actions
+      responses:
+        '200':
+          description: Moved to next cue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cue'
+        '404':
+          description: No next cue available
+
+  /api/v1/cue/previous:
+    post:
+      summary: Move to previous cue
+      operationId: previousCue
+      tags:
+        - Cues
+      description: Move rundown back to the previous cue
+      responses:
+        '200':
+          description: Moved to previous cue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cue'
+
+  /api/v1/cue/{cueIndex}:
+    get:
+      summary: Get cue by index
+      operationId: getCueByIndex
+      tags:
+        - Cues
+      parameters:
+        - name: cueIndex
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 0
+      responses:
+        '200':
+          description: Cue information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cue'
+        '404':
+          description: Cue not found
+
+    post:
+      summary: Jump to cue by index
+      operationId: jumpToCue
+      tags:
+        - Cues
+      parameters:
+        - name: cueIndex
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Jumped to cue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cue'
+        '404':
+          description: Cue not found
+
+  /api/v1/cue/fire:
+    post:
+      summary: Fire current cue actions
+      operationId: fireCue
+      tags:
+        - Cues
+      description: Manually trigger actions for the current cue
+      responses:
+        '200':
+          description: Actions fired
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  actionsExecuted:
+                    type: integer
+
+  /api/v1/cue/reset:
+    post:
+      summary: Reset rundown to beginning
+      operationId: resetRundown
+      tags:
+        - Cues
+      responses:
+        '200':
+          description: Rundown reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cue'
+
+  /api/v1/variables:
+    get:
+      summary: List all variables
+      operationId: listVariables
+      tags:
+        - Variables
+      description: Get all currently defined variables and their values
+      responses:
+        '200':
+          description: Variable list
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+
+  /api/v1/variable/{name}:
+    get:
+      summary: Get variable value
+      operationId: getVariable
+      tags:
+        - Variables
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            example: chapter
+      responses:
+        '200':
+          description: Variable value
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  value:
+                    type: string
+
+    post:
+      summary: Set variable value
+      operationId: setVariable
+      tags:
+        - Variables
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value:
+                  type: string
+      responses:
+        '200':
+          description: Variable updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  value:
+                    type: string
+
+  /api/v1/storage:
+    get:
+      summary: List available rundown files
+      operationId: listStorageFiles
+      tags:
+        - Storage
+      responses:
+        '200':
+          description: List of rundown files
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        path:
+                          type: string
+                        modified:
+                          type: string
+                          format: date-time
+
+components:
+  schemas:
+    Cue:
+      type: object
+      properties:
+        index:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum: [action, group, marker]
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+        condition:
+          type: string
+          nullable: true
+          description: Variable condition to evaluate before firing
+
+    Action:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [gateway, http, media, variable, delay]
+          description: Action type
+        target:
+          type: string
+          description: Target system or URL
+        payload:
+          type: object
+          additionalProperties: true
+          description: Action-specific payload
+        condition:
+          type: string
+          nullable: true
+        retries:
+          type: integer
+          default: 0
+
+tags:
+  - name: System
+    description: System health and status
+  - name: Status
+    description: Rundown status and state
+  - name: Events
+    description: Real-time event streaming
+  - name: Rundown
+    description: Rundown file management
+  - name: Cues
+    description: Cue navigation and execution
+  - name: Variables
+    description: Variable management
+  - name: Storage
+    description: File storage operations
