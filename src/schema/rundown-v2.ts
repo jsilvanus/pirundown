@@ -142,10 +142,24 @@ export const AtemActionSchema = z.object({
   atem: SwitchVideoActionSchema,
 });
 
+/**
+ * A camera preset reference. Preferred form is `{ number, name }`: the name is resolved against picam's stored
+ * presets for the camera, and the number is used when no preset with that name exists. A bare string or number
+ * is still accepted (a string that is only digits is a number, any other string is a name).
+ */
+export const CamPresetRefSchema = z.object({
+  number: z.number().int().min(0).max(254),
+  name: z.string().min(1).optional(),
+});
+export type CamPresetRef = z.infer<typeof CamPresetRefSchema>;
+
+export const CamPresetSchema = z.union([z.string().min(1), z.number().int().min(0).max(254), CamPresetRefSchema]);
+export type CamPreset = z.infer<typeof CamPresetSchema>;
+
 export const CamActionSchema = z.object({
   cam: z.object({
     id: z.union([z.number(), z.string()]),
-    preset: z.union([z.string(), z.number()]).optional(),
+    preset: CamPresetSchema.optional(),
     cutAfterMoved: z.boolean().optional(),
     privacyBlur: z.boolean().optional(),
     move: z.enum(["up", "down", "left", "right", "stop"]).optional(),
@@ -162,13 +176,46 @@ export const TallyActionSchema = z.object({
   }),
 });
 
+/** Where a hymn number goes: PiGraphics (stream only, the default) or piprogram (one of its feeds). */
+export const HymnTargetSchema = z.enum(["pigraphics", "piprogram"]);
+export type HymnTarget = z.infer<typeof HymnTargetSchema>;
+export const PipgmFeedSchema = z.enum(["PiPGM1", "PiPGM2", "PiPGM3"]);
+
 export const PipgmActionSchema = z.object({
-  pipgm: z.object({
-    hymn: z.union([z.string(), z.number()]).optional(),
-    slide: z.union([z.string(), z.number()]).optional(),
-    ftb: z.boolean().optional(),
-  }),
+  pipgm: z
+    .object({
+      hymn: z.union([z.string(), z.number()]).optional(),
+      /** Required for hymn actions; defaults to pigraphics. */
+      target: HymnTargetSchema.default("pigraphics"),
+      /** Required when target is piprogram. */
+      feed: PipgmFeedSchema.optional(),
+      slide: z.union([z.string(), z.number()]).optional(),
+      ftb: z.boolean().optional(),
+    })
+    .superRefine((pgm, ctx) => {
+      if (pgm.hymn !== undefined && pgm.target === "piprogram" && !pgm.feed) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["feed"],
+          message: "hymn actions with target piprogram need a feed (PiPGM1, PiPGM2 or PiPGM3)",
+        });
+      }
+    }),
 });
+
+/**
+ * Legacy shorthand `pgm:hymn:<n>` / `pipgm:hymn:<n>` becomes the object form with target pigraphics, so every
+ * parsed hymn action carries a target.
+ */
+export const HymnShorthandSchema = z
+  .string()
+  .regex(/^(?:pgm|pipgm):hymn:/i)
+  .transform(
+    (s) =>
+      ({
+        pipgm: { hymn: s.slice(s.indexOf("hymn:") + 5), target: "pigraphics" },
+      }) as z.output<typeof PipgmActionSchema>
+  );
 
 export const VarActionSchema = z.object({
   var: z.record(z.union([z.string(), z.number(), z.boolean()])),
@@ -205,6 +252,7 @@ export const AlternateActionSchema = z.object({
 });
 
 export const ActionItemSchema = z.union([
+  HymnShorthandSchema,
   SwitchActionSchema,
   AtemActionSchema,
   CamActionSchema,

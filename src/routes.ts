@@ -110,6 +110,14 @@ export function registerRoutes(app: FastifyInstance, options: RegisterRoutesOpti
     return { ok: true, rundown: engine.getStatus() };
   });
 
+  app.post<{ Params: { id: string } }>("/api/v1/rundown/catch-up/:id", { preHandler: requireAuth }, async (req, reply) => {
+    const result = await engine.catchUp(req.params.id);
+    if (!result.ok) {
+      return reply.status(404).send({ error: result.error ?? `Rundown item '${req.params.id}' not found.` });
+    }
+    return { ok: true, applied: result.applied, rundown: engine.getStatus() };
+  });
+
   app.post<{ Body?: { id?: string } }>("/api/v1/rundown/skip", { preHandler: requireAuth }, async (req) => {
     const skipped = engine.skip(req.body?.id);
     return { ok: skipped, rundown: engine.getStatus() };
