@@ -189,6 +189,9 @@ export const PipgmActionSchema = z.object({
       target: HymnTargetSchema.default("pigraphics"),
       /** Required when target is piprogram. */
       feed: PipgmFeedSchema.optional(),
+      /** PiGraphics music caption only: name (hymn name, default "Virsi <n>") and optional description. */
+      name: z.string().min(1).optional(),
+      description: z.string().min(1).optional(),
       slide: z.union([z.string(), z.number()]).optional(),
       ftb: z.boolean().optional(),
     })

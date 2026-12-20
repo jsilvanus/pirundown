@@ -17,7 +17,7 @@ const config: AppConfig = {
   picamUrl: "http://cam.test",
   pitallyUrl: "http://light.test",
   piprogramUrl: "http://pgm.test",
-  hymnGraphicTemplateId: "hymn",
+  hymnGraphicTemplateId: "music",
   autoConnectGateway: false,
 };
 
@@ -136,7 +136,7 @@ test("dispatcher - hymn to pigraphics goes to graphics:show with the configured 
   assert.deepEqual(calls[0]?.body, {
     actor: "rundown",
     action: "graphics:show",
-    params: { templateId: "hymn", data: { hymn: "332" } },
+    params: { templateId: "music", data: { name: "Virsi 332" } },
   });
 });
 
@@ -217,4 +217,16 @@ rundown:
   assert.equal(calls.find((c) => c.body?.action === "cam:preset")?.body?.params?.id, 1);
   assert.equal(calls.find((c) => c.body?.action === "cam:preset")?.body?.params?.preset, 2);
   assert.equal(variableStore.get("section"), "Ylistys");
+});
+
+test("dispatcher - a song caption sends name and description to the music template", async () => {
+  const { calls, fetchFn } = recordingFetch();
+  const dispatcher = new ActionDispatcher(config, new VariableStore(), new VarfetchEngine(new VariableStore()), fetchFn);
+  await dispatcher.dispatch({
+    pipgm: { hymn: "Kiitos Herra", name: "Kiitos Herra", description: "Säv. X, sanoit. Y", target: "pigraphics" },
+  } as any);
+  assert.deepEqual(calls[0]?.body?.params, {
+    templateId: "music",
+    data: { name: "Kiitos Herra", description: "Säv. X, sanoit. Y" },
+  });
 });
