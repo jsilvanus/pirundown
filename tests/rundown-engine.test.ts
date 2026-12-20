@@ -111,7 +111,7 @@ test("RundownEngine - end-to-end service execution with sunday-mass.yaml", async
       (c) =>
         c.url.includes("/actions/execute") &&
         c.body?.action === "graphics:show" &&
-        c.body?.params?.data?.hymn === "332"
+        c.body?.params?.data?.name === "Virsi 332"
     )
   );
 

@@ -178,9 +178,15 @@ export class ActionDispatcher {
               params: { hymn, feed: pipgm.feed },
             });
           }
+          // Generic music caption: name is the hymn name or "Virsi <n>"; the description is dropped unless given.
+          const name = pipgm.name !== undefined ? this.variableStore.interpolate(pipgm.name) : `Virsi ${hymn}`;
+          const description = pipgm.description !== undefined ? this.variableStore.interpolate(pipgm.description) : undefined;
           return await this.callGatewayAction({
             action: "graphics:show",
-            params: { templateId: this.config.hymnGraphicTemplateId, data: { hymn } },
+            params: {
+              templateId: this.config.hymnGraphicTemplateId,
+              data: { name, ...(description ? { description } : {}) },
+            },
           });
         }
         if (pipgm.slide !== undefined) {

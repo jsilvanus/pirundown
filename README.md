@@ -304,7 +304,7 @@ actions:
 
 #### Hymn / Slide Projection (`pipgm`)
 Hymn numbers always carry a target. `pigraphics` (the default, stream only) shows the hymn with PiGraphics template
-`PIRUNDOWN_HYMN_GRAPHIC_TEMPLATE` (default `hymn`). `piprogram` sends it to one of piprogram's feeds, which must be given.
+`PIRUNDOWN_HYMN_GRAPHIC_TEMPLATE` (default `music`, fields `name` = "Virsi <n>" or `pipgm.name`, and optional `description`). `piprogram` sends it to one of piprogram's feeds, which must be given.
 ```yaml
 actions:
   - pipgm: { hymn: 332 } # Hymn to PiGraphics (same as target: pigraphics)
