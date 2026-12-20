@@ -3,6 +3,7 @@ import type { VariableStore } from "../variables/variable-store.js";
 import type { VarfetchEngine } from "../variables/varfetch-engine.js";
 import type { AppConfig } from "../config.js";
 import { setTimeout as sleep } from "node:timers/promises";
+import { CameraPresetResolver, toPresetRef } from "../cameras/preset-resolver.js";
 
 export interface ExecutionResult {
   action: ActionItem;
@@ -17,6 +18,7 @@ export class ActionDispatcher {
   private readonly variableStore: VariableStore;
   private readonly varfetchEngine: VarfetchEngine;
   private readonly fetchFn: typeof fetch;
+  private readonly presetResolver: CameraPresetResolver;
 
   constructor(
     config: AppConfig,
@@ -28,6 +30,7 @@ export class ActionDispatcher {
     this.variableStore = variableStore;
     this.varfetchEngine = varfetchEngine;
     this.fetchFn = fetchFn;
+    this.presetResolver = new CameraPresetResolver({ picamUrl: config.picamUrl, fetchFn });
   }
 
   async dispatch(action: ActionItem): Promise<ExecutionResult> {
@@ -115,10 +118,12 @@ export class ActionDispatcher {
           });
         }
         if (cam.preset !== undefined) {
-          const preset = this.interpolateValue(cam.preset);
+          const ref = toPresetRef(cam.preset);
+          if (typeof ref.name === "string") ref.name = this.variableStore.interpolate(ref.name);
+          const resolved = await this.presetResolver.resolve(cam.id, ref);
           const presetRes = await this.callGatewayAction({
             action: "cam:preset",
-            params: { id: cam.id, preset, ...(cam.cutAfterMoved ? { cutAfterMoved: true } : {}) },
+            params: { id: cam.id, preset: resolved.presetId, ...(cam.cutAfterMoved ? { cutAfterMoved: true } : {}) },
           });
           if (cam.cutAfterMoved) {
             await this.callGatewayAction({
@@ -163,9 +168,19 @@ export class ActionDispatcher {
         const pipgm = action.pipgm;
         if (pipgm.hymn !== undefined) {
           const hymn = this.interpolateValue(pipgm.hymn);
+          const target = pipgm.target ?? "pigraphics";
+          if (target === "piprogram") {
+            if (!pipgm.feed) {
+              return { action, ok: false, target: "pipgm:hymn", error: "hymn to piprogram needs a feed" };
+            }
+            return await this.callGatewayAction({
+              action: "pipgm:hymn",
+              params: { hymn, feed: pipgm.feed },
+            });
+          }
           return await this.callGatewayAction({
-            action: "pipgm:hymn",
-            params: { hymn },
+            action: "graphics:show",
+            params: { templateId: this.config.hymnGraphicTemplateId, data: { hymn } },
           });
         }
         if (pipgm.slide !== undefined) {

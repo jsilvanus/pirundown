@@ -176,6 +176,42 @@ paths:
         '200':
           description: Rundown unloaded
 
+  /api/v1/rundown/catch-up/{id}:
+    post:
+      summary: Catch up a late-started rundown
+      description: >
+        Moves the pointer to the item (as goto does) and applies the persistent state the earlier items would have
+        left: the last camera preset and privacy blur per camera, the last ATEM preview and program, DSK state,
+        variables and tally states. Earlier cues, delays, alternations and hymn or graphics displays are not replayed,
+        and the target item's own actions are not run.
+      operationId: catchUpRundown
+      tags:
+        - Rundown
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Executable item id or display line target id
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Pointer moved and state applied
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  applied:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        '404':
+          description: Item not found
+
   /api/v1/cue/current:
     get:
       summary: Get current cue
@@ -426,6 +462,58 @@ components:
           type: string
           nullable: true
           description: Variable condition to evaluate before firing
+
+    CamPreset:
+      description: >
+        A camera preset. Preferred form is an object with the picam preset number and its name. The name is looked up
+        in picam's stored presets for the camera; the number is used when no preset has that name. A bare number is
+        used as is. A bare name (older form) is passed on unchanged.
+      oneOf:
+        - type: object
+          required: [number]
+          properties:
+            number:
+              type: integer
+              minimum: 0
+              maximum: 254
+            name:
+              type: string
+              minLength: 1
+        - type: integer
+          minimum: 0
+          maximum: 254
+        - type: string
+          minLength: 1
+
+    PipgmHymnAction:
+      description: >
+        Hymn number. target is required in the parsed model and defaults to pigraphics (stream only). With target
+        piprogram, feed (PiPGM1, PiPGM2 or PiPGM3) is required. The legacy shorthand pgm:hymn:<n> means target pigraphics.
+      type: object
+      required: [pipgm]
+      properties:
+        pipgm:
+          type: object
+          required: [hymn]
+          properties:
+            hymn:
+              oneOf:
+                - type: string
+                - type: integer
+            target:
+              type: string
+              enum: [pigraphics, piprogram]
+              default: pigraphics
+            feed:
+              type: string
+              enum: [PiPGM1, PiPGM2, PiPGM3]
+          if:
+            properties:
+              target:
+                const: piprogram
+            required: [target]
+          then:
+            required: [feed]
 
     Action:
       type: object

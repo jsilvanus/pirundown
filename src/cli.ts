@@ -11,6 +11,7 @@ Usage:
   pirundown next                       Advance to the next item
   pirundown prev                       Step back to the previous item
   pirundown goto <id>                  Jump directly to item ID
+  pirundown catch-up <id>              Jump to item ID and apply the state left by earlier items (late start)
   pirundown skip [id]                  Skip current (or specified) item
   pirundown fire [target]              Manually fire line number or item ID (e.g. 17 or saarna)
   pirundown reset                      Reset active rundown to start
@@ -154,6 +155,17 @@ async function runCli(): Promise<void> {
         }
         const res = await post(`/api/v1/rundown/goto/${encodeURIComponent(id)}`);
         console.log(jsonMode ? JSON.stringify(res, null, 2) : `Jumped to item '${id}'.`);
+        break;
+      }
+
+      case "catch-up": {
+        const id = filteredArgs[1];
+        if (!id) {
+          console.error("Error: Missing item ID.");
+          process.exit(1);
+        }
+        const res = await post(`/api/v1/rundown/catch-up/${encodeURIComponent(id)}`);
+        console.log(jsonMode ? JSON.stringify(res, null, 2) : `Caught up to item '${id}'.`);
         break;
       }
 

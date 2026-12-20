@@ -295,16 +295,20 @@ actions:
 #### PTZ Camera (`cam`)
 ```yaml
 actions:
-  - cam: { id: 1, preset: 2 } # Recall preset 2 on camera 1
-  - cam: { id: 2, preset: "altar" } # Preset by name or variable
+  - cam: { id: 1, preset: { number: 2, name: "Lukupulpetti" } } # Preferred: looked up by name in picam, else number 2
+  - cam: { id: 2, preset: 5 } # Number only
+  - cam: { id: 2, preset: "{{ cam_altar_preset }}" } # Variable; a bare name is passed on unchanged (legacy)
   - cam: { id: 1, move: "left", speed: 5 } # Manual pan move
   - cam: { id: 1, zoom: "in", speed: 3 } # Zoom in
 ```
 
 #### Hymn / Slide Projection (`pipgm`)
+Hymn numbers always carry a target. `pigraphics` (the default, stream only) shows the hymn with PiGraphics template
+`PIRUNDOWN_HYMN_GRAPHIC_TEMPLATE` (default `hymn`). `piprogram` sends it to one of piprogram's feeds, which must be given.
 ```yaml
 actions:
-  - pipgm: { hymn: 332 } # Set hymn number
+  - pipgm: { hymn: 332 } # Hymn to PiGraphics (same as target: pigraphics)
+  - pipgm: { hymn: 450, target: piprogram, feed: PiPGM1 } # Hymn to a piprogram feed
   - pipgm: { slide: 1 } # Show slide 1
   - pipgm: { ftb: true } # Fade hymn display to black
 ```
@@ -452,6 +456,7 @@ pirundown next               # Step forward
 pirundown prev               # Step backward
 pirundown skip [id]          # Skip current item without executing actions
 pirundown goto <id>          # Jump pointer directly to item ID
+pirundown catch-up <id>      # Jump to item ID and apply the state left by earlier items (late start)
 pirundown fire <line|id>     # Jump pointer AND execute actions for line or ID (e.g. pirundown fire 17)
 pirundown reset              # Reset rundown to start
 
@@ -494,6 +499,7 @@ All mutating endpoints respect `PIRUNDOWN_API_KEY` when configured (`Authorizati
 | `POST` | `/api/v1/rundown/previous` | Step back to previous item | — |
 | `POST` | `/api/v1/rundown/skip` | Skip current or specified item | `{"id": "..."}` (optional) |
 | `POST` | `/api/v1/rundown/goto/:id` | Move pointer to item ID without executing | — |
+| `POST` | `/api/v1/rundown/catch-up/:id` | Move pointer to item ID and apply the state left by earlier items (camera presets, ATEM program/preview, variables, tally states); cues and hymn displays are not replayed | — |
 | `POST` | `/api/v1/rundown/fire` | Fire specific display line number or item ID | `{"line": 17}` or `{"id": "saarna"}` |
 | `POST` | `/api/v1/rundown/fire/:id` | Fire specific item ID | — |
 

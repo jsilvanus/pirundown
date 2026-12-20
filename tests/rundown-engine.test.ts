@@ -105,13 +105,13 @@ test("RundownEngine - end-to-end service execution with sunday-mass.yaml", async
   const fireRes = await engine.fire("alkuvirsi");
   assert.equal(fireRes.ok, true);
 
-  // Verify pipgm action dispatched to gateway with interpolated hymn 332
+  // Hymn without an explicit target goes to PiGraphics (stream only) with the interpolated hymn 332
   assert.ok(
     executedCalls.some(
       (c) =>
         c.url.includes("/actions/execute") &&
-        c.body?.action === "pipgm:hymn" &&
-        c.body?.params?.hymn === "332"
+        c.body?.action === "graphics:show" &&
+        c.body?.params?.data?.hymn === "332"
     )
   );
 

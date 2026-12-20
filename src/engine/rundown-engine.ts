@@ -1,4 +1,5 @@
 import {
+  type ActionItem,
   formatDurationSec,
   formatTimingPair,
   GlobalCueSchema,
@@ -536,6 +537,35 @@ export class RundownEngine {
     this.onActiveItemChanged(targetExec);
     this.emitState();
     return true;
+  }
+
+  /**
+   * Catch-up for a rundown started late: moves to the item as `goto` does, then applies the persistent state the
+   * items before it would have left behind (last camera presets and privacy blur, last ATEM preview and program,
+   * variables, tally states). Their cues, delays, alternations and hymn or graphics displays are not replayed, and
+   * the target item's own actions are not run, so the operator fires the target as usual.
+   */
+  async catchUp(id: string): Promise<{ ok: boolean; applied: ExecutionResult[]; error?: string }> {
+    if (!this.rundown) return { ok: false, applied: [], error: "No rundown loaded" };
+    const { executableItems, display } = buildRundownDisplay(this.rundown.rundown, this.itemStates, this.currentExecutableId);
+    let target = executableItems.find((it) => it.id === id);
+    if (!target) {
+      const line = display.lines.find((l) => l.id === id);
+      if (line?.targetId) target = executableItems.find((it) => it.id === line.targetId);
+    }
+    if (!target) return { ok: false, applied: [], error: `Rundown item '${id}' not found.` };
+
+    const targetIdx = executableItems.findIndex((it) => it.id === target!.id);
+    const state = latestStateActions(executableItems.slice(0, targetIdx).flatMap((it) => it.actions));
+    if (!this.goto(target.id)) return { ok: false, applied: [], error: `Could not move to '${id}'.` };
+
+    const applied: ExecutionResult[] = [];
+    for (const action of state) {
+      applied.push(await this.actionDispatcher.dispatch(action));
+    }
+    this.logHistory("catch_up", { id: target.id, applied: applied.map((r) => ({ ok: r.ok, error: r.error })) });
+    this.emitState();
+    return { ok: true, applied };
   }
 
   skip(id?: string): boolean {
@@ -1243,4 +1273,39 @@ export class RundownEngine {
       summary: parts.join(", "),
     };
   }
+}
+
+/**
+ * Keeps only the last action that sets a persistent state, in order: camera presets and privacy blur per camera,
+ * the ATEM preview and program, DSK state, variables and tally states. Transitions (auto, ftb), cue-like actions
+ * (tally cue, fetch, delay, alternate) and hymn or graphics displays are left out.
+ */
+export function latestStateActions(actions: unknown[]): ActionItem[] {
+  const latest = new Map<string, ActionItem>();
+  const put = (key: string, action: ActionItem) => {
+    latest.delete(key);
+    latest.set(key, action);
+  };
+  for (const raw of actions) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const a = raw as Record<string, any>;
+    if ("cam" in a && a.cam) {
+      if (a.cam.preset !== undefined) put(`cam:${a.cam.id}:preset`, { cam: { id: a.cam.id, preset: a.cam.preset } } as ActionItem);
+      if (a.cam.privacyBlur !== undefined) put(`cam:${a.cam.id}:privacy`, { cam: { id: a.cam.id, privacyBlur: a.cam.privacyBlur } } as ActionItem);
+    } else if (("switch" in a && a.switch) || ("atem" in a && a.atem)) {
+      const sw = (a.switch ?? a.atem) as Record<string, unknown>;
+      const wrap = (inner: Record<string, unknown>) => ("switch" in a ? { switch: inner } : { atem: inner }) as ActionItem;
+      if (sw.program !== undefined) put("switch:program", wrap({ program: sw.program }));
+      if (sw.cut !== undefined) put("switch:program", wrap({ cut: sw.cut }));
+      if (sw.preview !== undefined) put("switch:preview", wrap({ preview: sw.preview }));
+      if (sw.dsk !== undefined) put(`switch:dsk:${String(sw.dsk)}`, wrap({ dsk: sw.dsk, state: sw.state ?? "on" }));
+    } else if ("var" in a && a.var) {
+      for (const [k, v] of Object.entries(a.var as Record<string, string | number | boolean>)) {
+        put(`var:${k}`, { var: { [k]: v } } as ActionItem);
+      }
+    } else if ("tally" in a && a.tally && a.tally.state !== undefined) {
+      put(`tally:${String(a.tally.unit)}`, { tally: { unit: a.tally.unit, state: a.tally.state } } as ActionItem);
+    }
+  }
+  return [...latest.values()];
 }

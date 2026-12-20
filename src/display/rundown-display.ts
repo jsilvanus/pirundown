@@ -70,7 +70,7 @@ export function summarizeAction(action: unknown): string {
   if (typeof action === "object" && action !== null) {
     if ("cam" in action) {
       const cam = (action as any).cam;
-      if (cam.preset !== undefined) return `CAM ${cam.id} (${cam.preset})`;
+      if (cam.preset !== undefined) return `CAM ${cam.id} (${presetLabel(cam.preset)})`;
       if (cam.move) return `CAM ${cam.id} move ${cam.move}`;
       if (cam.zoom) return `CAM ${cam.id} zoom ${cam.zoom}`;
     }
@@ -85,7 +85,10 @@ export function summarizeAction(action: unknown): string {
     }
     if ("pipgm" in action) {
       const pgm = (action as any).pipgm;
-      if (pgm.hymn !== undefined) return `Hymn ${pgm.hymn}`;
+      if (pgm.hymn !== undefined) {
+        const where = pgm.target === "piprogram" ? ` → ${pgm.feed ?? "piprogram"}` : " → PiGraphics";
+        return `Hymn ${pgm.hymn}${where}`;
+      }
       if (pgm.slide !== undefined) return `Slide ${pgm.slide}`;
     }
     if ("tally" in action) {
@@ -446,4 +449,13 @@ export function buildRundownDisplay(
     },
     executableItems,
   };
+}
+
+/** "2 Lukupulpetti" for `{ number, name }`, "2" for a number, the name for a bare string. */
+export function presetLabel(preset: unknown): string {
+  if (typeof preset === "object" && preset !== null) {
+    const p = preset as { number?: unknown; name?: unknown };
+    return [p.number, p.name].filter((v) => v !== undefined && v !== "").join(" ");
+  }
+  return String(preset);
 }
