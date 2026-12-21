@@ -192,6 +192,12 @@ export const PipgmActionSchema = z.object({
       /** PiGraphics music caption only: name (hymn name, default "Virsi <n>") and optional description. */
       name: z.string().min(1).optional(),
       description: z.string().min(1).optional(),
+      /**
+       * PiGraphics only: fill a fill-in template. `templateId` (default: the hymn template) and `fields` keyed by the
+       * template's field keys (e.g. Title, Description). Values are interpolated like other rundown text.
+       */
+      templateId: z.string().min(1).optional(),
+      fields: z.record(z.string().min(1), z.union([z.string(), z.number()])).optional(),
       slide: z.union([z.string(), z.number()]).optional(),
       ftb: z.boolean().optional(),
     })
