@@ -166,6 +166,15 @@ export class ActionDispatcher {
 
       if ("pipgm" in action) {
         const pipgm = action.pipgm;
+        // A fill-in template: the rundown's own field values go in as bindings (keys match the template's fields).
+        if (pipgm.fields) {
+          const data: Record<string, string> = {};
+          for (const [key, value] of Object.entries(pipgm.fields)) data[key] = this.interpolateValue(value);
+          return await this.callGatewayAction({
+            action: "graphics:show",
+            params: { templateId: pipgm.templateId ?? this.config.hymnGraphicTemplateId, data },
+          });
+        }
         if (pipgm.hymn !== undefined) {
           const hymn = this.interpolateValue(pipgm.hymn);
           const target = pipgm.target ?? "pigraphics";
