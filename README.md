@@ -555,3 +555,11 @@ This project is an integral component of the [Pi Production Ecosystem](file:///d
 > [!IMPORTANT]
 > Any changes to this repository's architectural role, API routes, communication protocols, exposed ports, dependencies, or runtime status **must be documented in the central `piecosystem` coordination repository** (`docs/projects-catalog.md` and `docs/inter-service-matrix.md`).
 > Always verify cross-system health with `pnpm run status` in `D:\piecosystem`.
+
+## Access levels
+
+Shared contract: piecosystem `docs/access-levels.md`. Five levels: view, content-creation, operate, setup, admin.
+
+- `PIRUNDOWN_KEY_<LEVEL>` holds one key per level. `PIRUNDOWN_ACCESS_ENFORCE`: `off` (default, unchanged), `log`, `on`.
+- Live moves (next, goto, fire, cues, variables, actions) are operate. Loading or resetting the rundown and deleting stored or global items are setup. Saving stored rundowns is content-creation.
+- In `on` mode the legacy `PIRUNDOWN_API_KEY` no longer grants writes. `/health` stays open.

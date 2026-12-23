@@ -59,6 +59,7 @@ export async function buildApp(config: AppConfig, options?: { fetchFn?: typeof f
     storage,
     actionDispatcher,
     apiKey: config.apiKey,
+    access: config.access,
   });
 
   // If default rundown path configured, auto-load on start
