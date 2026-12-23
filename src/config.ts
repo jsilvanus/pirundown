@@ -1,6 +1,10 @@
 import { join } from "node:path";
 
+import { readAccessConfig, type AccessConfig } from "./access.js";
+
 export interface AppConfig {
+  /** Access levels: enforcement mode and one key per level (docs/access-levels). */
+  access?: AccessConfig | undefined;
   port: number;
   host: string;
   apiKey?: string | undefined;
@@ -18,6 +22,7 @@ export interface AppConfig {
 
 export function loadConfig(env = process.env): AppConfig {
   return {
+    access: readAccessConfig(env, "PIRUNDOWN"),
     port: parseInt(env.PIRUNDOWN_PORT ?? "3400", 10),
     host: env.PIRUNDOWN_HOST ?? "0.0.0.0",
     apiKey: env.PIRUNDOWN_API_KEY,

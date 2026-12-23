@@ -6,6 +6,7 @@ import type { RundownEventBroker } from "./events.js";
 import type { RundownStorage } from "./storage/rundown-storage.js";
 import type { ActionDispatcher } from "./actions/action-dispatcher.js";
 import { ActionItemSchema } from "./schema/rundown-v2.js";
+import { decide, PUBLIC_ROUTES, type AccessConfig } from "./access.js";
 import { parseRundownYaml, loadRundownFile } from "./parser/yaml-parser.js";
 
 export interface RegisterRoutesOptions {
@@ -16,14 +17,32 @@ export interface RegisterRoutesOptions {
   storage: RundownStorage;
   actionDispatcher?: ActionDispatcher;
   apiKey?: string | undefined;
+  /** Access levels. Default: none (mode off). */
+  access?: AccessConfig | undefined;
 }
 
 export function registerRoutes(app: FastifyInstance, options: RegisterRoutesOptions): void {
   const { engine, variableStore, varfetchEngine, eventBroker, storage, actionDispatcher, apiKey } = options;
+  const access = options.access ?? { mode: "off" as const, keys: [] };
 
-  // Simple auth check for mutating calls if apiKey configured
+  // Access levels (docs/access-levels in piecosystem). `off` serves everything as before.
+  if (access.mode !== "off") {
+    app.addHook("onRequest", async (req, reply) => {
+      const pattern = req.routeOptions?.url ?? req.url.split("?")[0] ?? "";
+      if (PUBLIC_ROUTES.has(`${req.method} ${pattern}`)) return;
+      const decision = decide(req.method, pattern, req.headers.authorization, access.keys);
+      if (decision.allowed) return;
+      if (access.mode === "log") {
+        req.log.warn({ event: "access_would_refuse", route: `${req.method} ${pattern}`, required: decision.required, presented: decision.presented ?? null });
+        return;
+      }
+      return reply.status(decision.status).send({ error: decision.status === 401 ? "Unauthorized" : "Forbidden" });
+    });
+  }
+
+  // Legacy PIRUNDOWN_API_KEY check on mutating calls. In `on` mode the level keys decide instead.
   const requireAuth = async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!apiKey) return;
+    if (!apiKey || access.mode === "on") return;
     const authHeader = req.headers.authorization;
     const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : req.headers["x-api-key"];
     if (token !== apiKey) {
